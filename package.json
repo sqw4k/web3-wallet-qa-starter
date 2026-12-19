@@ -1,0 +1,27 @@
+{
+  "name": "web3-wallet-qa-starter",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Zero-flake dual-layer Web3 dApp wallet E2E & passive forensic QA starter (Playwright + EIP-1193 Mock / Foundry Anvil + Synpress v4.1.2). Frontend QA only — NOT a smart-contract security audit.",
+  "packageManager": "pnpm@9.15.9",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "dev:demo": "node scripts/serve-demo.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "playwright test --project=wallet-mock",
+    "test:wallet-mock": "playwright test --project=wallet-mock",
+    "test:synpress": "playwright test --project=metamask-smoke",
+    "audit": "node scripts/forensic-audit.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.59.0",
+    "@synthetixio/ethereum-wallet-mock": "0.0.14",
+    "@synthetixio/synpress": "4.1.2",
+    "@types/node": "^22.15.0",
+    "typescript": "^5.8.3",
+    "wait-on": "^9.0.0"
+  }
+}

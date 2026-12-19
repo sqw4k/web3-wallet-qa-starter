@@ -1,0 +1,70 @@
+name: Web3 dApp E2E & Wallet Regression
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  e2e-fast-mock-anvil:
+    name: Layer 1 — EIP-1193 Mock + Anvil
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm run typecheck
+      - name: Start Anvil & run deterministic EIP-1193 suite
+        env:
+          MAINNET_RPC_URL: ${{ secrets.MAINNET_RPC_URL }}
+        run: |
+          if [ -n "$MAINNET_RPC_URL" ]; then
+            anvil --fork-url "$MAINNET_RPC_URL" --port 8545 &
+          else
+            anvil --port 8545 &
+          fi
+          ANVIL_PID=$!
+          trap "kill $ANVIL_PID 2>/dev/null || true" EXIT
+          pnpm exec wait-on tcp:127.0.0.1:8545
+          ANVIL_RPC_URL=http://127.0.0.1:8545 pnpm exec playwright test --project=wallet-mock
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report-layer1
+          path: playwright-report/
+          retention-days: 14
+
+  e2e-synpress-metamask-smoke:
+    name: Layer 2 — Synpress v4 MetaMask Smoke (Xvfb)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Build Synpress wallet cache & run MetaMask smoke via Xvfb
+        run: |
+          xvfb-run --auto-servernum pnpm exec synpress test/wallet-setup
+          xvfb-run --auto-servernum pnpm exec playwright test --project=metamask-smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report-layer2
+          path: playwright-report/
+          retention-days: 14

@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Starter Vault — Unofficial QA Fixture</title>
+    <style>
+      :root {
+        --bg: #0b1020;
+        --surface: #121a30;
+        --surface-2: #192340;
+        --border: #26345c;
+        --text: #eef2ff;
+        --muted: #9aa8cc;
+        --accent: #38bdf8;
+        --accent-strong: #0284c7;
+        --ok: #34d399;
+        --warn: #fbbf24;
+        --err: #fb7185;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: radial-gradient(circle at top right, #162347 0%, var(--bg) 52%);
+        color: var(--text);
+        font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        min-height: 100vh;
+        overflow-x: hidden;
+      }
+
+      a {
+        color: var(--accent);
+        text-decoration: none;
+      }
+
+      a:hover {
+        text-decoration: underline;
+      }
+
+      .container {
+        width: 100%;
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 0 20px;
+      }
+
+      header {
+        border-bottom: 1px solid var(--border);
+        background: rgba(11, 16, 32, 0.86);
+        backdrop-filter: blur(8px);
+        position: sticky;
+        top: 0;
+        z-index: 10;
+      }
+
+      .nav-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 64px;
+      }
+
+      .brand {
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+      }
+
+      .brand-tag {
+        display: inline-block;
+        margin-left: 8px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--warn);
+        background: rgba(251, 191, 36, 0.14);
+        border: 1px solid rgba(251, 191, 36, 0.35);
+      }
+
+      .desktop-nav {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+        font-size: 14px;
+      }
+
+      .nav-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      button {
+        cursor: pointer;
+        border: 1px solid transparent;
+        border-radius: 10px;
+        padding: 9px 14px;
+        font-size: 14px;
+        font-weight: 600;
+        transition: background 0.15s ease, opacity 0.15s ease;
+      }
+
+      button:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+
+      .btn-primary {
+        background: var(--accent-strong);
+        color: #fff;
+      }
+
+      .btn-primary:hover:not(:disabled) {
+        background: #0369a1;
+      }
+
+      .btn-secondary {
+        background: var(--surface-2);
+        color: var(--text);
+        border-color: var(--border);
+      }
+
+      .btn-secondary:hover:not(:disabled) {
+        background: #223057;
+      }
+
+      .hamburger {
+        display: none;
+        padding: 8px 10px;
+      }
+
+      .mobile-nav {
+        display: none;
+        flex-direction: column;
+        gap: 10px;
+        padding: 12px 0 16px;
+        border-top: 1px solid var(--border);
+      }
+
+      .mobile-nav[data-open="true"] {
+        display: flex;
+      }
+
+      main {
+        padding: 36px 0 56px;
+      }
+
+      .banner {
+        margin-bottom: 16px;
+        padding: 12px 16px;
+        border-radius: 12px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        font-size: 14px;
+      }
+
+      .banner-warn {
+        background: rgba(251, 191, 36, 0.12);
+        border: 1px solid rgba(251, 191, 36, 0.45);
+        color: #fde68a;
+      }
+
+      .banner-err {
+        background: rgba(251, 113, 133, 0.12);
+        border: 1px solid rgba(251, 113, 133, 0.45);
+        color: #fecdd3;
+      }
+
+      .banner-ok {
+        background: rgba(52, 211, 153, 0.12);
+        border: 1px solid rgba(52, 211, 153, 0.45);
+        color: #a7f3d0;
+      }
+
+      .hidden {
+        display: none !important;
+      }
+
+      .hero-grid {
+        display: grid;
+        grid-template-columns: 1.25fr 0.75fr;
+        gap: 20px;
+        margin-bottom: 24px;
+      }
+
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 22px;
+      }
+
+      .eyebrow {
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--muted);
+        margin: 0 0 8px;
+      }
+
+      h1 {
+        margin: 0 0 10px;
+        font-size: clamp(24px, 4vw, 34px);
+        line-height: 1.15;
+      }
+
+      .hero-tvl {
+        margin: 8px 0 0;
+        font-size: clamp(26px, 6vw, 42px);
+        font-weight: 800;
+        letter-spacing: -0.03em;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        color: var(--ok);
+      }
+
+      .sub {
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.5;
+        margin: 6px 0 0;
+      }
+
+      .form-row {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 14px;
+      }
+
+      input[type="number"] {
+        flex: 1 1 180px;
+        min-width: 0;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: #0d1428;
+        color: var(--text);
+        font-size: 15px;
+      }
+
+      .meta-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 14px;
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: var(--surface-2);
+        border: 1px solid var(--border);
+        color: var(--text);
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 12px;
+      }
+
+      dialog {
+        background: var(--surface);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 24px;
+        max-width: 420px;
+        width: calc(100% - 32px);
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      }
+
+      dialog::backdrop {
+        background: rgba(5, 8, 18, 0.72);
+      }
+
+      footer {
+        border-top: 1px solid var(--border);
+        padding: 20px 0 36px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .footer-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px;
+        margin-bottom: 10px;
+      }
+
+      @media (max-width: 760px) {
+        .desktop-nav {
+          display: none;
+        }
+        .hamburger {
+          display: inline-flex;
+        }
+        .hero-grid {
+          grid-template-columns: 1fr;
+        }
+        .brand-tag {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="container">
+        <div class="nav-row">
+          <div class="brand">
+            Starter Vault <span class="brand-tag">Unofficial QA Fixture</span>
+          </div>
+          <nav class="desktop-nav" aria-label="Primary navigation">
+            <a href="#vault">Vault</a>
+            <a href="#deposit">Deposit</a>
+            <a href="#methodology">Methodology</a>
+          </nav>
+          <div class="nav-actions">
+            <button
+              id="connectBtn"
+              class="btn-primary"
+              type="button"
+              data-testid="connect-wallet"
+            >
+              Connect Wallet
+            </button>
+            <button
+              id="mobileMenuBtn"
+              class="btn-secondary hamburger"
+              type="button"
+              aria-label="Toggle menu"
+              aria-expanded="false"
+              data-testid="mobile-menu-toggle"
+            >
+              Menu
+            </button>
+          </div>
+        </div>
+        <nav
+          id="mobileNav"
+          class="mobile-nav"
+          data-open="false"
+          data-testid="mobile-nav"
+          aria-label="Mobile navigation"
+        >
+          <a href="#vault">Vault</a>
+          <a href="#deposit">Deposit</a>
+          <a href="#methodology">Methodology</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="container">
+      <div
+        id="wrongChainBanner"
+        class="banner banner-warn hidden"
+        role="alert"
+        data-testid="wrong-chain-banner"
+      >
+        <span>
+          Wrong network detected. Please switch to <strong>Base Mainnet (0x2105)</strong> to deposit.
+        </span>
+        <button
+          id="switchChainBtn"
+          class="btn-secondary"
+          type="button"
+          data-testid="switch-chain-btn"
+        >
+          Switch Network
+        </button>
+      </div>
+
+      <div
+        id="rpcErrorBanner"
+        class="banner banner-err hidden"
+        role="alert"
+        data-testid="rpc-error-banner"
+      >
+        <span id="rpcErrorText">RPC rate-limited (429) — Please retry.</span>
+        <button id="retryBtn" class="btn-secondary" type="button" data-testid="retry-btn">
+          Retry Deposit
+        </button>
+      </div>
+
+      <section id="vault" class="hero-grid">
+        <div class="card">
+          <p class="eyebrow">Total Vault Assets (Demo Fixture)</p>
+          <p class="hero-tvl" data-testid="hero-tvl">$2,096,656.22</p>
+          <p class="sub">
+            Deterministic DeFi vault UI fixture for Playwright EIP-1193 mock, Foundry Anvil fork,
+            and Synpress v4 smoke regression suites.
+          </p>
+          <div class="meta-row">
+            <span class="pill" data-testid="wallet-address">Not connected</span>
+            <span class="pill" data-testid="chain-badge">Chain: —</span>
+            <span class="pill">Target: Base (0x2105)</span>
+          </div>
+        </div>
+
+        <div class="card" id="deposit">
+          <p class="eyebrow">Simulate USDC Deposit</p>
+          <h1>Vault Deposit</h1>
+          <p class="sub">Base USDC target contract: <code>0x8335…2913</code></p>
+          <div class="form-row">
+            <input
+              id="depositAmount"
+              type="number"
+              min="1"
+              step="1"
+              value="100"
+              aria-label="Deposit amount in USDC"
+              data-testid="deposit-amount"
+            />
+            <button
+              id="depositBtn"
+              class="btn-primary"
+              type="button"
+              disabled
+              data-testid="deposit-btn"
+            >
+              Deposit
+            </button>
+          </div>
+          <div
+            id="txStatus"
+            class="banner banner-ok hidden"
+            style="margin-top: 12px; margin-bottom: 0"
+            data-testid="tx-status"
+          ></div>
+          <div
+            id="txError"
+            class="banner banner-err hidden"
+            style="margin-top: 12px; margin-bottom: 0"
+            data-testid="tx-error"
+          ></div>
+        </div>
+      </section>
+
+      <section id="methodology" class="card">
+        <p class="eyebrow">Scope Disclaimer</p>
+        <p class="sub" style="margin-top: 0">
+          Frontend UX, wallet-flow, and RPC regression QA fixture only — NOT a smart-contract
+          security audit. No real funds are handled.
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <div class="container">
+        <div class="footer-links">
+          <a href="#vault">Overview</a>
+          <a href="#deposit">Deposit Flow</a>
+          <a href="#methodology">QA Scope</a>
+          <a href="https://docs.base.org" target="_blank" rel="noreferrer">Base Docs</a>
+        </div>
+        <div>Unofficial QA Preview — Not Affiliated. Synthetic test fixture only.</div>
+      </div>
+    </footer>
+
+    <dialog id="noWalletDialog" data-testid="no-wallet-dialog">
+      <h2 style="margin-top: 0">No Wallet Extension Detected</h2>
+      <p class="sub">
+        Install MetaMask or Rabby, or continue with WalletConnect mobile to connect to Starter Vault.
+      </p>
+      <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px">
+        <button id="closeDialogBtn" class="btn-primary" type="button" data-testid="close-no-wallet">
+          Got it
+        </button>
+      </div>
+    </dialog>
+
+    <script type="module">
+      const TARGET_CHAIN_HEX = '0x2105';
+      const CHAIN_LABELS = {
+        '0x1': 'Ethereum (0x1)',
+        '0x2105': 'Base (0x2105)',
+        '0xa4b1': 'Arbitrum (0xa4b1)',
+        '0x38': 'BNB (0x38)',
+        '0x7a69': 'Anvil (0x7a69)',
+      };
+
+      const connectBtn = document.getElementById('connectBtn');
+      const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+      const mobileNav = document.getElementById('mobileNav');
+      const noWalletDialog = document.getElementById('noWalletDialog');
+      const closeDialogBtn = document.getElementById('closeDialogBtn');
+      const wrongChainBanner = document.getElementById('wrongChainBanner');
+      const switchChainBtn = document.getElementById('switchChainBtn');
+      const rpcErrorBanner = document.getElementById('rpcErrorBanner');
+      const rpcErrorText = document.getElementById('rpcErrorText');
+      const retryBtn = document.getElementById('retryBtn');
+      const walletAddressEl = document.getElementById('walletAddress') || document.querySelector('[data-testid="wallet-address"]');
+      const chainBadgeEl = document.querySelector('[data-testid="chain-badge"]');
+      const depositAmountEl = document.getElementById('depositAmount');
+      const depositBtn = document.getElementById('depositBtn');
+      const txStatusEl = document.getElementById('txStatus');
+      const txErrorEl = document.getElementById('txError');
+
+      let activeAccount = null;
+      let activeChainId = null;
+      let isSubmitting = false;
+
+      function truncateAddr(addr) {
+        return `${addr.slice(0, 6)}…${addr.slice(-4)}`;
+      }
+
+      function renderState() {
+        if (!activeAccount) {
+          walletAddressEl.textContent = 'Not connected';
+          chainBadgeEl.textContent = 'Chain: —';
+          wrongChainBanner.classList.add('hidden');
+          depositBtn.disabled = true;
+          connectBtn.textContent = 'Connect Wallet';
+          return;
+        }
+
+        const normalizedChain = (activeChainId || '').toLowerCase();
+        walletAddressEl.textContent = truncateAddr(activeAccount);
+        chainBadgeEl.textContent = `Chain: ${CHAIN_LABELS[normalizedChain] || normalizedChain || 'unknown'}`;
+        connectBtn.textContent = truncateAddr(activeAccount);
+
+        const onTarget = normalizedChain === TARGET_CHAIN_HEX;
+        wrongChainBanner.classList.toggle('hidden', onTarget);
+        depositBtn.disabled = !onTarget || isSubmitting;
+      }
+
+      function clearAlerts() {
+        txStatusEl.classList.add('hidden');
+        txErrorEl.classList.add('hidden');
+        rpcErrorBanner.classList.add('hidden');
+      }
+
+      async function handleConnect() {
+        clearAlerts();
+        if (!window.ethereum || typeof window.ethereum.request !== 'function') {
+          if (typeof noWalletDialog.showModal === 'function') {
+            noWalletDialog.showModal();
+          } else {
+            noWalletDialog.setAttribute('open', 'open');
+          }
+          return;
+        }
+
+        try {
+          const accounts = await window.ethereum.request({ method: 'eth_requestAccounts' });
+          const chainId = await window.ethereum.request({ method: 'eth_chainId' });
+          activeAccount = Array.isArray(accounts) && accounts.length > 0 ? accounts[0] : null;
+          activeChainId = typeof chainId === 'string' ? chainId : null;
+          renderState();
+        } catch (err) {
+          txErrorEl.textContent = err?.code === 4001
+            ? 'Wallet connection rejected by user.'
+            : `Connection failed: ${err?.message || 'Unknown error'}`;
+          txErrorEl.classList.remove('hidden');
+        }
+      }
+
+      async function handleSwitchChain() {
+        if (!window.ethereum) return;
+        clearAlerts();
+        try {
+          await window.ethereum.request({
+            method: 'wallet_switchEthereumChain',
+            params: [{ chainId: TARGET_CHAIN_HEX }],
+          });
+          activeChainId = await window.ethereum.request({ method: 'eth_chainId' });
+          renderState();
+        } catch (err) {
+          txErrorEl.textContent = err?.code === 4001
+            ? 'Network switch rejected in wallet.'
+            : `Network switch failed: ${err?.message || 'Unknown error'}`;
+          txErrorEl.classList.remove('hidden');
+        }
+      }
+
+      async function handleDeposit() {
+        if (!window.ethereum || !activeAccount || isSubmitting) return;
+        clearAlerts();
+
+        const rawAmount = Number(depositAmountEl.value);
+        if (!Number.isFinite(rawAmount) || rawAmount <= 0) {
+          txErrorEl.textContent = 'Enter a positive deposit amount.';
+          txErrorEl.classList.remove('hidden');
+          return;
+        }
+
+        isSubmitting = true;
+        depositBtn.textContent = 'Confirming…';
+        renderState();
+
+        try {
+          const valueHex = `0x${BigInt(Math.floor(rawAmount)).toString(16)}`;
+          const txHash = await window.ethereum.request({
+            method: 'eth_sendTransaction',
+            params: [
+              {
+                from: activeAccount,
+                to: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+                value: valueHex,
+                data: '0x',
+              },
+            ],
+          });
+          txStatusEl.textContent = `Deposit confirmed: ${String(txHash).slice(0, 14)}…`;
+          txStatusEl.classList.remove('hidden');
+        } catch (err) {
+          const message = String(err?.message || 'Unknown error');
+          const is429 = err?.status === 429 || message.includes('429');
+          if (err?.code === 4001) {
+            txErrorEl.textContent = 'Transaction rejected in wallet — please try again.';
+            txErrorEl.classList.remove('hidden');
+          } else if (is429) {
+            rpcErrorText.textContent = 'RPC rate-limited (429) — Please retry in a moment.';
+            rpcErrorBanner.classList.remove('hidden');
+          } else {
+            txErrorEl.textContent = `Transaction failed: ${message}`;
+            txErrorEl.classList.remove('hidden');
+          }
+        } finally {
+          isSubmitting = false;
+          depositBtn.textContent = 'Deposit';
+          renderState();
+        }
+      }
+
+      connectBtn.addEventListener('click', handleConnect);
+      switchChainBtn.addEventListener('click', handleSwitchChain);
+      depositBtn.addEventListener('click', handleDeposit);
+      retryBtn.addEventListener('click', handleDeposit);
+      closeDialogBtn.addEventListener('click', () => noWalletDialog.close());
+
+      mobileMenuBtn.addEventListener('click', () => {
+        const isOpen = mobileNav.getAttribute('data-open') === 'true';
+        const next = String(!isOpen);
+        mobileNav.setAttribute('data-open', next);
+        mobileMenuBtn.setAttribute('aria-expanded', next);
+      });
+
+      if (window.ethereum && typeof window.ethereum.on === 'function') {
+        window.ethereum.on('accountsChanged', (accounts) => {
+          activeAccount = Array.isArray(accounts) && accounts.length > 0 ? accounts[0] : null;
+          renderState();
+        });
+        window.ethereum.on('chainChanged', (chainId) => {
+          activeChainId = typeof chainId === 'string' ? chainId : null;
+          renderState();
+        });
+      }
+
+      renderState();
+    </script>
+  </body>
+</html>

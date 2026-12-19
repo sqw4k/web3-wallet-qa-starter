@@ -1,0 +1,8 @@
+node_modules/
+playwright-report/
+test-results/
+.cache-synpress/
+.env
+.env.*
+*.log
+audit-output/
