@@ -32,12 +32,14 @@ pnpm run typecheck
 pnpm test                    # Layer 1 — works on Windows, macOS, Linux, WSL2
 ```
 
-Run Layer 2 (WSL2 Ubuntu or Linux only — Synpress v4 does not support native Windows):
+Run Layer 2 (real MetaMask v13.39.1 extension — works on Linux / WSL2 with `xvfb-run` and headed Windows):
 
 ```bash
-xvfb-run --auto-servernum pnpm exec synpress test/wallet-setup
-xvfb-run --auto-servernum pnpm exec playwright test --project=metamask-smoke
+pnpm run fetch:metamask
+xvfb-run --auto-servernum pnpm run test:metamask   # omit xvfb-run on Windows/macOS
 ```
+
+> **Note:** Layer 2 pins MetaMask `v13.39.1` directly via Playwright persistent context because `@synthetixio/synpress@4.1.2` hardcodes `v13.13.1`, which carries upstream regressions (`Synthetixio/synpress#1310`, `MetaMask/metamask-extension#44598`). `test/wallet-setup/basic.setup.ts` is kept as a Synpress v4 cache template for reference.
 
 > **Security note:** `test/wallet-setup/basic.setup.ts` uses **strictly** the public Hardhat/Anvil \$0 test seed (`test test test ... junk`). Never use a real wallet seed.
 

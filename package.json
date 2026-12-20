@@ -14,6 +14,8 @@
     "test": "playwright test --project=wallet-mock",
     "test:wallet-mock": "playwright test --project=wallet-mock",
     "test:synpress": "playwright test --project=metamask-smoke",
+    "fetch:metamask": "node scripts/fetch-metamask.mjs",
+    "test:metamask": "playwright test --project=metamask-smoke",
     "audit": "node scripts/forensic-audit.mjs"
   },
   "devDependencies": {

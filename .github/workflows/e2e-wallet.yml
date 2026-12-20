@@ -54,9 +54,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps chromium
-      - name: Build Synpress wallet cache & run MetaMask smoke via Xvfb
+      - name: Fetch MetaMask v13.39.1 & run real extension smoke via Xvfb
         run: |
-          xvfb-run --auto-servernum pnpm exec synpress test/wallet-setup
+          node scripts/fetch-metamask.mjs
           xvfb-run --auto-servernum pnpm exec playwright test --project=metamask-smoke
       - uses: actions/upload-artifact@v4
         if: always()

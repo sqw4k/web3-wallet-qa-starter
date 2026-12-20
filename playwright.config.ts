@@ -31,7 +31,7 @@ export default defineConfig({
     {
       name: 'metamask-smoke',
       testMatch: /metamask-smoke\.spec\.ts/,
-      timeout: 60_000,
+      timeout: 120_000,
       use: {
         ...devices['Desktop Chrome'],
       },

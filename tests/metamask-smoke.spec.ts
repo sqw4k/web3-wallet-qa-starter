@@ -1,135 +1,319 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { type BrowserContext, chromium, expect, test } from '@playwright/test';
-import { getExtensionId } from '@synthetixio/synpress/playwright';
-import basicSetup from '../test/wallet-setup/basic.setup.js';
+import { type BrowserContext, type Page, chromium, expect, test } from '@playwright/test';
 
-// Layer 2 (Real MetaMask Extension Smoke — Linux / WSL2 / GitHub Actions ubuntu-latest via Xvfb ONLY)
-// Build cache first: xvfb-run --auto-servernum pnpm exec synpress test/wallet-setup
-// Then run:          xvfb-run --auto-servernum pnpm exec playwright test --project=metamask-smoke
+// Layer 2 (Real MetaMask v13.39.1 Extension Smoke — Windows, Linux / WSL2 & GitHub Actions Xvfb)
+// Fetch extension first: node scripts/fetch-metamask.mjs
+// Then run:              pnpm run test:metamask (use `xvfb-run --auto-servernum` on headless Linux)
 //
-// Why this test launches the Synpress v4 cache directly instead of metaMaskFixtures():
-// 1. In @synthetixio/synpress-metamask@0.0.14 (bundled with Synpress 4.1.2 / MetaMask v13.13.1),
-//    importWallet() stops before "Open wallet" and unlockForFixture() hangs indefinitely if the
-//    cached profile starts unlocked or still on the onboarding completion screen.
-// 2. Synthetixio/synpress#1310: MetaMask v13.13.1's Connect popup uses `[data-testid="confirm-btn"]`
-//    (and newer confirmation screens use `[data-testid="confirm-footer-button"]`) rather than
-//    Synpress's stale `.page-container__footer [data-testid="page-container-footer-next"]` selector.
+// Why MetaMask v13.39.1 is driven directly via Playwright persistent context:
+// Synpress 4.1.2 hardcodes MetaMask v13.13.1, which ships regressions tracked in
+// Synthetixio/synpress#1310 and MetaMask/metamask-extension#44598 (fixed in v13.39.1).
+// Strictly public Hardhat/Anvil $0 test seed — NEVER put real funds or a personal seed here!
+const TEST_SEED_PHRASE =
+  'test test test test test test test test test test test junk';
+const TEST_PASSWORD = 'Password123!';
+const METAMASK_VERSION = process.env.METAMASK_VERSION || '13.39.1';
 
-function findCachedExtensionDir(cacheRoot: string, profileHash: string): string {
-  const entries = fs.readdirSync(cacheRoot, { withFileTypes: true });
-  for (const entry of entries) {
-    if (!entry.isDirectory() || entry.name === profileHash) continue;
-    const candidate = path.join(cacheRoot, entry.name);
-    if (fs.existsSync(path.join(candidate, 'manifest.json'))) {
-      return candidate;
-    }
-  }
-  throw new Error(
-    `Cached MetaMask extension directory (with manifest.json) not found in ${cacheRoot}. Run "pnpm exec synpress test/wallet-setup" first.`,
-  );
+async function launchContext(profileDir: string, extensionDir: string): Promise<BrowserContext> {
+  return chromium.launchPersistentContext(profileDir, {
+    headless: false,
+    locale: 'en-US',
+    viewport: { width: 1280, height: 720 },
+    args: [
+      '--lang=en-US',
+      `--disable-extensions-except=${extensionDir}`,
+      `--load-extension=${extensionDir}`,
+    ],
+  });
 }
 
-async function prepareMetaMaskState(context: BrowserContext, extensionId: string) {
-  const extPrefix = `chrome-extension://${extensionId}`;
-  const mmPage = context.pages()[0] ?? (await context.newPage());
-  await mmPage.goto(`${extPrefix}/home.html`, { waitUntil: 'domcontentloaded' });
-  await mmPage.waitForTimeout(2_000);
+async function waitUntilRendered(page: Page, totalMs = 60_000): Promise<void> {
+  const deadline = Date.now() + totalMs;
+  let lastReload = Date.now();
 
-  const unlockInput = mmPage.locator('[data-testid="unlock-password"]').first();
-  if (
-    await unlockInput
-      .waitFor({ state: 'visible', timeout: 5_000 })
-      .then(() => true)
-      .catch(() => false)
-  ) {
-    await unlockInput.fill(basicSetup.walletPassword);
-    await mmPage.locator('[data-testid="unlock-submit"]').first().click();
-    await mmPage.waitForTimeout(1_500);
-  }
+  while (Date.now() < deadline) {
+    if (page.isClosed()) return;
+    const count = await page.locator('[data-testid]').count().catch(() => 0);
+    if (count > 0) return;
 
-  for (const extPage of context.pages()) {
-    if (!extPage.url().startsWith(extPrefix) || extPage.isClosed()) continue;
-
-    const openWalletBtn = extPage
-      .locator('[data-testid="onboarding-complete-done"], button:has-text("Open wallet")')
-      .first();
-    if (
-      await openWalletBtn
-        .waitFor({ state: 'visible', timeout: 3_000 })
-        .then(() => true)
-        .catch(() => false)
-    ) {
-      await openWalletBtn.click();
-      await extPage.waitForTimeout(1_000);
-    }
-
-    for (const selector of [
-      '[data-testid="pin-extension-next"]',
-      '[data-testid="pin-extension-done"]',
-      '[data-testid="popover-close"]',
-    ]) {
-      const btn = extPage.locator(selector).first();
-      if (
-        await btn
-          .waitFor({ state: 'visible', timeout: 1_500 })
-          .then(() => true)
-          .catch(() => false)
-      ) {
-        await btn.click();
-      }
+    await page.waitForTimeout(1_000).catch(() => {});
+    if (Date.now() - lastReload > 20_000) {
+      await page.reload({ waitUntil: 'domcontentloaded', timeout: 15_000 }).catch(() => {});
+      lastReload = Date.now();
     }
   }
+  throw new Error(`MetaMask UI never rendered [data-testid] within ${totalMs}ms on ${page.url()}`);
 }
 
-async function approveMetaMaskConnect(context: BrowserContext, extensionId: string) {
-  const isNotification = (url: string) =>
-    url.startsWith(`chrome-extension://${extensionId}/notification.html`);
+async function clickIfVisible(page: Page, testId: string): Promise<boolean> {
+  const el = page.getByTestId(testId).first();
+  if (!(await el.isVisible().catch(() => false))) return false;
+  if (!(await el.isEnabled().catch(() => false))) return false;
+  await el.click({ timeout: 5_000 }).catch(() => {});
+  return true;
+}
 
-  let popup = context.pages().find((p) => isNotification(p.url()));
-  if (!popup) {
-    popup = await context.waitForEvent('page', {
-      predicate: (p) => isNotification(p.url()),
+async function resolveExtensionId(context: BrowserContext): Promise<string> {
+  const extract = (url: string) => {
+    const match = url.match(/^chrome-extension:\/\/([a-z]{32})\//);
+    return match ? match[1] : null;
+  };
+
+  for (const sw of context.serviceWorkers()) {
+    const id = extract(sw.url());
+    if (id) return id;
+  }
+  for (const p of context.pages()) {
+    const id = extract(p.url());
+    if (id) return id;
+  }
+
+  const sw = await context.waitForEvent('serviceworker', {
+    predicate: (w) => Boolean(extract(w.url())),
+    timeout: 20_000,
+  });
+  const id = extract(sw.url());
+  if (!id) throw new Error(`Could not resolve MetaMask extension ID from ${sw.url()}`);
+  return id;
+}
+
+async function importWallet(context: BrowserContext, extensionId: string): Promise<Page> {
+  const homePrefix = `chrome-extension://${extensionId}/home.html`;
+  let page = context.pages().find((p) => p.url().startsWith(homePrefix));
+  if (!page) {
+    page = await context
+      .waitForEvent('page', {
+        predicate: (p) => p.url().startsWith(homePrefix),
+        timeout: 10_000,
+      })
+      .catch(() => undefined);
+  }
+  if (!page) {
+    page = context.pages()[0] ?? (await context.newPage());
+    await page.goto(`${homePrefix}#onboarding/welcome`, {
+      waitUntil: 'domcontentloaded',
       timeout: 20_000,
     });
   }
 
-  await popup.waitForLoadState('domcontentloaded');
+  await waitUntilRendered(page, 60_000);
 
-  const popupUnlock = popup.locator('[data-testid="unlock-password"]').first();
-  if (
-    await popupUnlock
-      .waitFor({ state: 'visible', timeout: 2_000 })
-      .then(() => true)
-      .catch(() => false)
-  ) {
-    await popupUnlock.fill(basicSetup.walletPassword);
-    await popup.locator('[data-testid="unlock-submit"]').first().click();
-    await popup.waitForTimeout(1_000);
+  await page.getByTestId('onboarding-import-wallet').click();
+  await page.getByTestId('onboarding-import-with-srp-button').click();
+
+  // Controlled React input ignores fill() — must type sequentially
+  const srp = page.getByTestId('srp-input-import__srp-note');
+  await srp.waitFor({ state: 'visible', timeout: 30_000 });
+  await srp.click();
+  await srp.pressSequentially(TEST_SEED_PHRASE, { delay: 12 });
+  await page.waitForTimeout(800);
+
+  await page.getByTestId('import-srp-confirm').click();
+
+  const newPassword = page
+    .locator('[data-testid="create-password-new"], [data-testid="create-password-new-input"]')
+    .first();
+  await newPassword.waitFor({ state: 'visible', timeout: 30_000 });
+  await newPassword.fill(TEST_PASSWORD);
+
+  const confirmPassword = page
+    .locator(
+      '[data-testid="create-password-confirm"], [data-testid="create-password-confirm-input"]',
+    )
+    .first();
+  if (await confirmPassword.isVisible().catch(() => false)) {
+    await confirmPassword.fill(TEST_PASSWORD);
   }
 
-  const confirmSelectors = [
-    '[data-testid="confirm-btn"]',
-    '[data-testid="confirm-footer-button"]',
-    '.page-container__footer [data-testid="page-container-footer-next"]',
-    'button:has-text("Connect")',
+  await clickIfVisible(page, 'create-password-terms');
+  await page.getByTestId('create-password-submit').click();
+
+  const gateTestIds = [
+    'passkey-maybe-later-button',
+    'metametrics-i-agree',
+    'metametrics-no-thanks',
+    'onboarding-complete-done',
+    'pin-extension-next',
+    'pin-extension-done',
+    'popover-close',
   ];
 
+  for (let i = 0; i < 12; i++) {
+    await page.waitForTimeout(1_500);
+    let clicked = false;
+    for (const testId of gateTestIds) {
+      if (await clickIfVisible(page, testId)) {
+        clicked = true;
+        break;
+      }
+    }
+    if (!clicked) {
+      const homeVisible = await page
+        .locator('[data-testid="account-menu-icon"], [data-testid="app-header-logo"]')
+        .first()
+        .isVisible()
+        .catch(() => false);
+      if (homeVisible) break;
+      if (i >= 4) break;
+    }
+  }
+
+  // Flush MetaMask vault cleanly to disk before reopening context
+  await page.waitForTimeout(4_000);
+  return page;
+}
+
+async function unlockAfterReopen(context: BrowserContext, extensionId: string): Promise<void> {
+  const extPrefix = `chrome-extension://${extensionId}/`;
+  const homeUrl = `${extPrefix}home.html`;
+
+  let homePage = context.pages().find((p) => p.url().startsWith(homeUrl));
+  if (!homePage) {
+    homePage = context.pages().find((p) => p.url().startsWith(extPrefix));
+  }
+  if (!homePage) {
+    homePage = context.pages()[0] ?? (await context.newPage());
+    await homePage.goto(homeUrl, { waitUntil: 'domcontentloaded', timeout: 20_000 }).catch(() => {});
+  }
+
+  await waitUntilRendered(homePage, 60_000);
+
+  const gateSelectors = [
+    '[data-testid="passkey-maybe-later-button"]',
+    'button:has-text("Maybe later")',
+    '[data-testid="metametrics-i-agree"]',
+    '[data-testid="metametrics-no-thanks"]',
+    '[data-testid="onboarding-complete-done"]',
+    '[data-testid="pin-extension-next"]',
+    '[data-testid="pin-extension-done"]',
+    '[data-testid="popover-close"]',
+  ];
+
+  for (let i = 0; i < 15; i++) {
+    let acted = false;
+    const extPages = context.pages().filter((p) => !p.isClosed() && p.url().startsWith(extPrefix));
+
+    for (const extPage of extPages) {
+      const unlockInput = extPage.getByTestId('unlock-password').first();
+      if (await unlockInput.isVisible().catch(() => false)) {
+        await unlockInput.fill(TEST_PASSWORD);
+        await extPage.getByTestId('unlock-submit').first().click({ timeout: 5_000 }).catch(() => {});
+        await unlockInput.waitFor({ state: 'hidden', timeout: 15_000 }).catch(() => {});
+        acted = true;
+        break;
+      }
+
+      for (const selector of gateSelectors) {
+        const btn = extPage.locator(selector).first();
+        if (
+          (await btn.isVisible().catch(() => false)) &&
+          (await btn.isEnabled().catch(() => false))
+        ) {
+          await btn.click({ timeout: 5_000 }).catch(() => {});
+          acted = true;
+          break;
+        }
+      }
+      if (acted) break;
+    }
+
+    if (!acted) {
+      const hasReadyHome = await Promise.all(
+        extPages.map(async (p) => {
+          const url = p.url().toLowerCase();
+          if (!url.startsWith(homeUrl.toLowerCase())) return false;
+          if (url.includes('onboarding') || url.includes('unlock')) return false;
+          return (await p.locator('[data-testid]').count().catch(() => 0)) > 0;
+        }),
+      ).then((flags) => flags.some(Boolean));
+
+      if (hasReadyHome) break;
+    }
+
+    await homePage.waitForTimeout(1_200).catch(() => {});
+  }
+
+  for (const extPage of context.pages().filter((p) => !p.isClosed() && p.url().startsWith(extPrefix))) {
+    if (await extPage.getByTestId('unlock-password').first().isVisible().catch(() => false)) {
+      throw new Error(`MetaMask remained locked on ${extPage.url()} after unlock loop.`);
+    }
+  }
+}
+
+async function approveMetaMaskConnect(context: BrowserContext, extensionId: string): Promise<void> {
+  const notificationUrl = `chrome-extension://${extensionId}/notification.html`;
+  const isNotification = (url: string) => url.startsWith(notificationUrl);
+
+  let popup = context.pages().find((p) => isNotification(p.url()));
+  if (!popup) {
+    popup = await context
+      .waitForEvent('page', {
+        predicate: (p) => isNotification(p.url()),
+        timeout: 8_000,
+      })
+      .catch(() => undefined);
+  }
+  if (!popup) {
+    popup = await context.newPage();
+    await popup.goto(notificationUrl, { waitUntil: 'domcontentloaded', timeout: 15_000 });
+  } else {
+    await popup.waitForLoadState('domcontentloaded').catch(() => {});
+  }
+
+  await waitUntilRendered(popup, 30_000);
+  if (popup.isClosed()) {
+    throw new Error(`MetaMask notification popup closed immediately before rendering confirm button.`);
+  }
+  await popup.bringToFront().catch(() => {});
+  await popup.waitForTimeout(1_000).catch(() => {});
+
+  const confirmSelector = '[data-testid="confirm-btn"], [data-testid="confirm-footer-button"]';
+  const roleNames = [/^connect$/i, /^confirm$/i, /^approve$/i, /^next$/i];
   let clicked = 0;
-  for (let step = 0; step < 2; step++) {
-    if (popup.isClosed()) break;
-    const btn = popup.locator(confirmSelectors.join(', ')).first();
-    const visible = await btn
+
+  for (let step = 0; step < 6; step++) {
+    if (popup.isClosed()) {
+      if (clicked > 0) return;
+      break;
+    }
+
+    let stepClicked = false;
+    const testIdBtn = popup.locator(confirmSelector).first();
+    const hasTestId = await testIdBtn
       .waitFor({ state: 'visible', timeout: step === 0 ? 15_000 : 2_000 })
       .then(() => true)
       .catch(() => false);
-    if (!visible) break;
-    await btn.click();
-    clicked++;
-    if (!popup.isClosed()) {
-      await popup.waitForTimeout(500);
+
+    if (hasTestId) {
+      await testIdBtn.click({ timeout: 5_000 }).catch(() => {});
+      clicked++;
+      stepClicked = true;
+      if (!popup.isClosed()) {
+        await popup.waitForTimeout(1_500).catch(() => {});
+      }
     }
+
+    if (!popup.isClosed()) {
+      for (const name of roleNames) {
+        const labelled = popup.getByRole('button', { name }).last();
+        if (
+          (await labelled.isVisible().catch(() => false)) &&
+          (await labelled.isEnabled().catch(() => false))
+        ) {
+          await labelled.click({ timeout: 5_000 }).catch(() => {});
+          clicked++;
+          stepClicked = true;
+          if (!popup.isClosed()) {
+            await popup.waitForTimeout(1_500).catch(() => {});
+          }
+          break;
+        }
+      }
+    }
+
+    if (!stepClicked) break;
   }
 
   if (clicked === 0) {
@@ -142,33 +326,33 @@ async function approveMetaMaskConnect(context: BrowserContext, extensionId: stri
   }
 }
 
-test('Synpress v4 MetaMask smoke — connect real extension to Starter Vault', async ({
-  baseURL,
-}) => {
-  const cacheRoot = path.join(process.cwd(), '.cache-synpress');
-  const profileCache = path.join(cacheRoot, basicSetup.hash);
-  if (!fs.existsSync(profileCache)) {
+test('MetaMask v13.39.1 real extension smoke — connect to Starter Vault', async ({ baseURL }) => {
+  const extensionDir = path.join(
+    process.cwd(),
+    '.cache-metamask',
+    `metamask-chrome-${METAMASK_VERSION}`,
+  );
+  if (!fs.existsSync(path.join(extensionDir, 'manifest.json'))) {
     throw new Error(
-      `Synpress wallet cache missing at ${profileCache}. Run "pnpm exec synpress test/wallet-setup" first.`,
+      `MetaMask extension not found at ${extensionDir}. Run "node scripts/fetch-metamask.mjs" first.`,
     );
   }
 
-  const extensionDir = findCachedExtensionDir(cacheRoot, basicSetup.hash);
-  const tmpProfile = fs.mkdtempSync(path.join(os.tmpdir(), 'synpress-mm-'));
-  fs.cpSync(profileCache, tmpProfile, { recursive: true });
-
+  const tmpProfile = fs.mkdtempSync(path.join(os.tmpdir(), 'metamask-smoke-'));
   let context: BrowserContext | undefined;
-  try {
-    context = await chromium.launchPersistentContext(tmpProfile, {
-      headless: false,
-      args: [
-        `--disable-extensions-except=${extensionDir}`,
-        `--load-extension=${extensionDir}`,
-      ],
-    });
 
-    const extensionId = await getExtensionId(context, 'MetaMask');
-    await prepareMetaMaskState(context, extensionId);
+  try {
+    // Phase 1: import test seed and flush vault cleanly to disk
+    context = await launchContext(tmpProfile, extensionDir);
+    const extensionId = await resolveExtensionId(context);
+    await importWallet(context, extensionId);
+    await context.close();
+    context = undefined;
+
+    // Phase 2: reopen profile cleanly (guarantees MetaMask exits onboarding/completion) & unlock
+    context = await launchContext(tmpProfile, extensionDir);
+    const reopenedExtId = await resolveExtensionId(context);
+    await unlockAfterReopen(context, reopenedExtId);
 
     const dappPage = await context.newPage();
     await dappPage.goto(baseURL || 'http://127.0.0.1:4173');
@@ -177,7 +361,7 @@ test('Synpress v4 MetaMask smoke — connect real extension to Starter Vault', a
     });
 
     await dappPage.getByTestId('connect-wallet').click();
-    await approveMetaMaskConnect(context, extensionId);
+    await approveMetaMaskConnect(context, reopenedExtId);
 
     await expect(dappPage.getByTestId('wallet-address')).toContainText(/0xf39f/i, {
       timeout: 15_000,
