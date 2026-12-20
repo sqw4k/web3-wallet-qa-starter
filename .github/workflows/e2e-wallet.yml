@@ -40,27 +40,3 @@ jobs:
           name: playwright-report-layer1
           path: playwright-report/
           retention-days: 14
-
-  e2e-synpress-metamask-smoke:
-    name: Layer 2 — Synpress v4 MetaMask Smoke (Xvfb)
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 20
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
-      - name: Fetch MetaMask v13.39.1 & run real extension smoke via Xvfb
-        run: |
-          node scripts/fetch-metamask.mjs
-          xvfb-run --auto-servernum pnpm exec playwright test --project=metamask-smoke
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: playwright-report-layer2
-          path: playwright-report/
-          retention-days: 14

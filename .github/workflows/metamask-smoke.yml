@@ -1,0 +1,31 @@
+name: MetaMask v13.39.1 Extension Smoke (On-Demand)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 6 * * 1'
+
+jobs:
+  e2e-metamask-extension-smoke:
+    name: Layer 2 — Real MetaMask v13.39.1 Smoke (Xvfb)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium
+      - name: Fetch MetaMask v13.39.1 & run real extension smoke via Xvfb
+        run: |
+          node scripts/fetch-metamask.mjs
+          xvfb-run --auto-servernum -s "-screen 0 1280x960x24" pnpm exec playwright test --project=metamask-smoke
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report-layer2
+          path: playwright-report/
+          retention-days: 14

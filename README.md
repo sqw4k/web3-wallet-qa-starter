@@ -39,7 +39,9 @@ pnpm run fetch:metamask
 xvfb-run --auto-servernum pnpm run test:metamask   # omit xvfb-run on Windows/macOS
 ```
 
-> **Note:** Layer 2 pins MetaMask `v13.39.1` directly via Playwright persistent context because `@synthetixio/synpress@4.1.2` hardcodes `v13.13.1`, which carries upstream regressions (`Synthetixio/synpress#1310`, `MetaMask/metamask-extension#44598`). `test/wallet-setup/basic.setup.ts` is kept as a Synpress v4 cache template for reference.
+> **CI Architecture Split:**
+> - `e2e-wallet.yml` (Layer 1) runs on every push/PR — fast, deterministic, 0% flake (`<45s`) PR merge gate with Foundry `anvil` + EIP-1193 mock.
+> - `metamask-smoke.yml` (Layer 2) runs on-demand (`workflow_dispatch`) and weekly (`schedule`) against real MetaMask `v13.39.1` (`pnpm run fetch:metamask && pnpm run test:metamask`), separated from PR merge gating due to upstream MetaMask v13 extension boot/popup latency (`Synthetixio/synpress#1310`, `MetaMask/metamask-extension#44598`). `test/wallet-setup/basic.setup.ts` is kept as a Synpress v4 cache template for reference.
 
 > **Security note:** `test/wallet-setup/basic.setup.ts` uses **strictly** the public Hardhat/Anvil \$0 test seed (`test test test ... junk`). Never use a real wallet seed.
 

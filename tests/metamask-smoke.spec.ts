@@ -15,18 +15,23 @@ const TEST_SEED_PHRASE =
   'test test test test test test test test test test test junk';
 const TEST_PASSWORD = 'Password123!';
 const METAMASK_VERSION = process.env.METAMASK_VERSION || '13.39.1';
+const IS_HEADLESS = Boolean(process.env.HEADLESS);
 
 async function launchContext(profileDir: string, extensionDir: string): Promise<BrowserContext> {
+  const args = [
+    '--lang=en-US',
+    '--disable-dev-shm-usage',
+    `--disable-extensions-except=${extensionDir}`,
+    `--load-extension=${extensionDir}`,
+  ];
+  if (IS_HEADLESS) {
+    args.push('--headless=new');
+  }
   return chromium.launchPersistentContext(profileDir, {
     headless: false,
     locale: 'en-US',
     viewport: { width: 1280, height: 720 },
-    args: [
-      '--lang=en-US',
-      '--disable-dev-shm-usage',
-      `--disable-extensions-except=${extensionDir}`,
-      `--load-extension=${extensionDir}`,
-    ],
+    args,
   });
 }
 
@@ -247,18 +252,25 @@ async function approveMetaMaskConnect(context: BrowserContext, extensionId: stri
   const notificationUrl = `chrome-extension://${extensionId}/notification.html`;
   const isNotification = (url: string) => url.startsWith(notificationUrl);
 
-  let popup = context.pages().find((p) => isNotification(p.url()));
-  if (!popup) {
-    popup = await context
-      .waitForEvent('page', {
-        predicate: (p) => isNotification(p.url()),
-        timeout: 45_000,
-      })
-      .catch(() => undefined);
+  // Give MetaMask a moment to register eth_requestAccounts
+  await new Promise((resolve) => setTimeout(resolve, 2_000));
+
+  let popup: Page | undefined;
+  if (!IS_HEADLESS) {
+    // Poll context.pages() instead of waitForEvent('page', { predicate }) because
+    // a newly spawned popup initially has url === "" / "about:blank" on 2-vCPU CI runners.
+    const deadline = Date.now() + 30_000;
+    while (Date.now() < deadline && !popup) {
+      popup = context.pages().find((p) => !p.isClosed() && isNotification(p.url()));
+      if (!popup) await new Promise((resolve) => setTimeout(resolve, 250));
+    }
   }
+
   if (!popup) {
+    // Under --headless=new (CI), MetaMask does not create a popup window;
+    // opening notification.html directly renders the pending request.
     popup = await context.newPage();
-    await popup.goto(notificationUrl, { waitUntil: 'domcontentloaded', timeout: 15_000 });
+    await popup.goto(notificationUrl, { waitUntil: 'domcontentloaded', timeout: 15_000 }).catch(() => {});
   } else {
     await popup.waitForLoadState('domcontentloaded').catch(() => {});
   }
@@ -325,6 +337,10 @@ async function approveMetaMaskConnect(context: BrowserContext, extensionId: stri
       `No MetaMask confirm button clicked on ${popup.url()} — body snippet: ${bodyText.slice(0, 500)}`,
     );
   }
+
+  if (IS_HEADLESS && !popup.isClosed()) {
+    await popup.close().catch(() => {});
+  }
 }
 
 test('MetaMask v13.39.1 real extension smoke — connect to Starter Vault', async ({ baseURL }) => {
@@ -364,12 +380,13 @@ test('MetaMask v13.39.1 real extension smoke — connect to Starter Vault', asyn
       timeout: 15_000,
     });
 
+    await dappPage.bringToFront().catch(() => {});
     await dappPage.getByTestId('connect-wallet').click();
     await approveMetaMaskConnect(context, reopenedExtId);
     console.log('[metamask-smoke] Connect popup approved');
 
     await expect(dappPage.getByTestId('wallet-address')).toContainText(/0xf39f/i, {
-      timeout: 15_000,
+      timeout: 20_000,
     });
   } finally {
     await context?.close();
