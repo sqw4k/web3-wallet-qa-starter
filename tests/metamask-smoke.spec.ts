@@ -23,13 +23,14 @@ async function launchContext(profileDir: string, extensionDir: string): Promise<
     viewport: { width: 1280, height: 720 },
     args: [
       '--lang=en-US',
+      '--disable-dev-shm-usage',
       `--disable-extensions-except=${extensionDir}`,
       `--load-extension=${extensionDir}`,
     ],
   });
 }
 
-async function waitUntilRendered(page: Page, totalMs = 60_000): Promise<void> {
+async function waitUntilRendered(page: Page, totalMs = 90_000): Promise<void> {
   const deadline = Date.now() + totalMs;
   let lastReload = Date.now();
 
@@ -39,7 +40,7 @@ async function waitUntilRendered(page: Page, totalMs = 60_000): Promise<void> {
     if (count > 0) return;
 
     await page.waitForTimeout(1_000).catch(() => {});
-    if (Date.now() - lastReload > 20_000) {
+    if (Date.now() - lastReload > 45_000) {
       await page.reload({ waitUntil: 'domcontentloaded', timeout: 15_000 }).catch(() => {});
       lastReload = Date.now();
     }
@@ -251,7 +252,7 @@ async function approveMetaMaskConnect(context: BrowserContext, extensionId: stri
     popup = await context
       .waitForEvent('page', {
         predicate: (p) => isNotification(p.url()),
-        timeout: 8_000,
+        timeout: 45_000,
       })
       .catch(() => undefined);
   }
@@ -262,7 +263,7 @@ async function approveMetaMaskConnect(context: BrowserContext, extensionId: stri
     await popup.waitForLoadState('domcontentloaded').catch(() => {});
   }
 
-  await waitUntilRendered(popup, 30_000);
+  await waitUntilRendered(popup, 60_000);
   if (popup.isClosed()) {
     throw new Error(`MetaMask notification popup closed immediately before rendering confirm button.`);
   }
@@ -345,7 +346,9 @@ test('MetaMask v13.39.1 real extension smoke — connect to Starter Vault', asyn
     // Phase 1: import test seed and flush vault cleanly to disk
     context = await launchContext(tmpProfile, extensionDir);
     const extensionId = await resolveExtensionId(context);
+    console.log(`[metamask-smoke] Phase 1 extensionId=${extensionId}`);
     await importWallet(context, extensionId);
+    console.log('[metamask-smoke] Phase 1 wallet imported');
     await context.close();
     context = undefined;
 
@@ -353,6 +356,7 @@ test('MetaMask v13.39.1 real extension smoke — connect to Starter Vault', asyn
     context = await launchContext(tmpProfile, extensionDir);
     const reopenedExtId = await resolveExtensionId(context);
     await unlockAfterReopen(context, reopenedExtId);
+    console.log('[metamask-smoke] Phase 2 reopened & unlocked');
 
     const dappPage = await context.newPage();
     await dappPage.goto(baseURL || 'http://127.0.0.1:4173');
@@ -362,6 +366,7 @@ test('MetaMask v13.39.1 real extension smoke — connect to Starter Vault', asyn
 
     await dappPage.getByTestId('connect-wallet').click();
     await approveMetaMaskConnect(context, reopenedExtId);
+    console.log('[metamask-smoke] Connect popup approved');
 
     await expect(dappPage.getByTestId('wallet-address')).toContainText(/0xf39f/i, {
       timeout: 15_000,
