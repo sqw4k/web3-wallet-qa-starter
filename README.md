@@ -1,5 +1,7 @@
 # web3-wallet-qa-starter
 
+[![Web3 dApp E2E CI](https://github.com/sqw4k/web3-wallet-qa-starter/actions/workflows/e2e-wallet.yml/badge.svg)](https://github.com/sqw4k/web3-wallet-qa-starter/actions/workflows/e2e-wallet.yml)
+
 Dual-layer, zero-flake Web3 dApp frontend regression & passive forensic QA starter built for **\$0 GitHub Actions Free** (`ubuntu-latest`, 2 000 free mins/month).
 
 > **Disclaimer:** Frontend UX, wallet-flow, and RPC regression QA only — **NOT** a smart-contract security audit.
